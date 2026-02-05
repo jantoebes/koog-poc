@@ -5,17 +5,7 @@ import ai.koog.prompt.executor.llms.all.simpleAnthropicExecutor
 import ai.koog.prompt.executor.clients.anthropic.AnthropicModels
 import kotlinx.coroutines.runBlocking
 
-/**
- * Basic Agent met tools en configuratie
- * 
- * Dit voorbeeld laat zien hoe je een agent configureert met:
- * - System prompt
- * - Temperature voor output variatie
- * - Tools voor specifieke capabilities
- * - Max iterations om oneindige loops te voorkomen
- */
 fun main() = runBlocking {
-    // Snippet uit https://docs.koog.ai/basic-agents/
     val agent = AIAgent(
         promptExecutor = simpleAnthropicExecutor(Config.anthropicApiKey),
         systemPrompt = "You are a helpful assistant. Answer user questions concisely.",
