@@ -1,53 +1,71 @@
 import ai.koog.agents.core.agent.AIAgent
 import ai.koog.agents.core.agent.functionalStrategy
-import ai.koog.agents.core.dsl.extension.asAssistantMessage
+import ai.koog.agents.core.dsl.extension.*
 import ai.koog.agents.core.tools.ToolRegistry
+import ai.koog.agents.core.tools.reflect.ToolSet
+import ai.koog.agents.core.tools.reflect.asTools
+import ai.koog.agents.core.tools.annotations.Tool
 import ai.koog.agents.core.tools.annotations.LLMDescription
 import ai.koog.prompt.executor.llms.all.simpleAnthropicExecutor
 import ai.koog.prompt.executor.clients.anthropic.AnthropicModels
 import kotlinx.coroutines.runBlocking
+
+// Tool definition for math operations
 @LLMDescription("Simple multiplier")
 class MathTools : ToolSet {
     @Tool
     @LLMDescription("Multiplies two numbers and returns the result")
     fun multiply(a: Int, b: Int): Int {
-        val result = a * b
-        return result
+        return a * b
     }
 }
 
-val toolRegistry = ToolRegistry {
-    tools(MathTools())
-}
+fun main() = runBlocking {
+    // Create tool registry with math tools
+    val toolRegistry = ToolRegistry {
+        tools(MathTools().asTools())
+    }
 
-fun main(): kotlin.Unit = runBlocking {
-// Create an AIAgent instance and provide a system prompt, prompt executor, and LLM
+    // Create an AIAgent instance with functional strategy and manual tool handling
     val mathAgent = AIAgent<String, String>(
         systemPrompt = "You are a precise math assistant.",
         promptExecutor = simpleAnthropicExecutor(Config.anthropicApiKey),
         llmModel = AnthropicModels.Sonnet_4,
         toolRegistry = toolRegistry,
-        strategy = functionalStrategy { input -> // Define the agent logic extended with tool calls
-            // Send the user input to the LLM
+        strategy = functionalStrategy { input: String ->
+            /**
+             * Flow Diagram:
+             * User Input: "Please multiply 12 and 4"
+             *     ↓
+             * requestLLMMultiple() → LLM denkt: "Ik moet multiply() aanroepen"
+             *     ↓
+             * containsToolCalls() = true
+             *     ↓
+             * extractToolCalls() → [multiply(12, 4)]
+             *     ↓
+             * executeMultipleTools() → [48]
+             *     ↓
+             * sendMultipleToolResults() → LLM krijgt resultaat: 48
+             *     ↓
+             * containsToolCalls() = false (LLM is klaar)
+             *     ↓
+             * Return: "I multiplied 12 and 4, which equals 48"
+             */
             var responses = requestLLMMultiple(input)
 
-            // Only loop while the LLM requests tools
             while (responses.containsToolCalls()) {
-                // Extract tool calls from the response
                 val pendingCalls = extractToolCalls(responses)
-                // Execute the tools and return the results
+
                 val results = executeMultipleTools(pendingCalls)
-                // Send the tool results back to the LLM. The LLM may call more tools or return a final output
+
                 responses = sendMultipleToolResults(results)
             }
 
-            // When no tool calls remain, extract and return the assistant message content from the response
             responses.single().asAssistantMessage().content
         }
     )
 
-// Run the agent with a user input and print the result
-    val reply = mathWithTools.run("Please multiply 12.5 and 4, then add 10 to the result.")
+    // Run the agent with a user input and print the result
+    val reply = mathAgent.run("Please multiply 12 and 4, then tell me what you did.")
     println(reply)
 }
-
